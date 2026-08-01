@@ -67,7 +67,11 @@ def sgd_momentum(w, dw, config=None):
     # TODO: Implement the momentum update formula. Store the updated value in #
     # the next_w variable. You should also use and update the velocity v.     #
     ###########################################################################
-
+    lr = config["learning_rate"]
+    momentum = config["momentum"]
+    v = momentum * v - lr * dw
+    w += v
+    next_w = w
     ###########################################################################
     #                             END OF YOUR CODE                            #
     ###########################################################################
@@ -101,7 +105,16 @@ def rmsprop(w, dw, config=None):
     # in the next_w variable. Don't forget to update cache value stored in    #
     # config['cache'].                                                        #
     ###########################################################################
+    lr = config["learning_rate"]
+    decay_rate = config["decay_rate"]
+    epsilon = config["epsilon"]
+    cache = config["cache"]
 
+    cache = decay_rate * cache + (1 - decay_rate) * (dw ** 2)
+    w -= lr * dw / ((cache ** 0.5) + epsilon)
+    next_w = w
+
+    config["cache"] = cache
     ###########################################################################
     #                             END OF YOUR CODE                            #
     ###########################################################################
@@ -142,6 +155,28 @@ def adam(w, dw, config=None):
     # NOTE: In order to match the reference output, please modify t _before_  #
     # using it in any calculations.                                           #
     ###########################################################################
+    learning_rate = config["learning_rate"]
+    beta1 = config["beta1"]
+    beta2 = config["beta2"]
+    epsilon = config["epsilon"]
+    m = config["m"]
+    v = config["v"]
+    t = config["t"] + 1
+
+    m = beta1 * m + (1 - beta1) * dw
+    v = beta2 * v + (1 - beta2) * (dw ** 2)
+
+    m_unbias = m / (1 - beta1 ** t)
+    v_unbias = v / (1 - beta2 ** t)
+
+    w = w - learning_rate * m_unbias / (
+        np.sqrt(v_unbias) + epsilon
+    )
+    next_w = w
+
+    config["m"] = m
+    config["v"] = v
+    config["t"] = t
 
     ###########################################################################
     #                             END OF YOUR CODE                            #
