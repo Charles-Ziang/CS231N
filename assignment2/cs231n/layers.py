@@ -616,11 +616,33 @@ def conv_forward_naive(x, w, b, conv_param):
     # TODO: Implement the convolutional forward pass.                         #
     # Hint: you can use the function np.pad for padding.                      #
     ###########################################################################
+    N, C, H, W = x.shape
+    F, _, HH, WW = w.shape
 
+    stride = conv_param['stride']
+    pad = conv_param['pad']
+    H_out = 1 + (H + 2 * pad - HH) // stride
+    W_out = 1 + (W + 2 * pad - WW) // stride
+
+    out = np.zeros((N, F, H_out, W_out))    # out一定要初始化
+    x_pad = np.pad(x,((0,0),(0,0),(pad,pad),(pad,pad)),mode="constant")
+    for n in range(N):
+        for f in range(F):
+            for i in range(H_out):  #遍历输出高度
+                for j in range(W_out):  #遍历输出宽度
+                    h_start = i * stride
+                    w_start = j * stride
+
+                    window = x_pad[n,   #第n+1张
+                                   :,   #所有通道
+                                   h_start:h_start + HH,
+                                   w_start:w_start + WW]
+
+                    out[n,f,i,j] = np.sum(window * w[f]) + b[f]
     ###########################################################################
     #                             END OF YOUR CODE                            #
     ###########################################################################
-    cache = (x, w, b, conv_param)
+    cache = (x, x_pad, w, b, conv_param)
     return out, cache
 
 
@@ -640,7 +662,45 @@ def conv_backward_naive(dout, cache):
     ###########################################################################
     # TODO: Implement the convolutional backward pass.                        #
     ###########################################################################
+    x,x_pad,w,b,conv_param =  cache
+    N,C,H,W = x.shape
+    F,_,HH,WW = w.shape
+    _,_,H_out,W_out = dout.shape
 
+    stride = conv_param["stride"]
+    pad = conv_param["pad"]
+
+    dx_pad = np.zeros(x_pad.shape)
+    dx = np.zeros(x.shape)
+    db = np.zeros(b.shape)
+    dw = np.zeros(w.shape)
+
+    for n in range(N):
+        for f in range(F):
+            for i in range(H_out):
+                for j in range(W_out):
+                    h_start = i * stride
+                    w_start = j * stride
+
+                    window = x_pad[n,   
+                                   :,   
+                                   h_start:h_start + HH,
+                                   w_start:w_start + WW]
+
+                    grad = dout[n,f,i,j]
+                    db[f] += grad
+                    dw[f] += window * grad
+                    dx_pad[
+                        n,
+                        :,
+                        h_start:h_start + HH,
+                        w_start:w_start + WW
+                    ] += w[f] * grad
+
+        if pad == 0:
+            dx = dx_pad
+        else:
+            dx = dx_pad[:,:,pad:-pad,pad:-pad]
     ###########################################################################
     #                             END OF YOUR CODE                            #
     ###########################################################################
@@ -671,6 +731,21 @@ def max_pool_forward_naive(x, pool_param):
     ###########################################################################
     # TODO: Implement the max-pooling forward pass                            #
     ###########################################################################
+    N, C, H, W = x.shape
+    pool_height = pool_param['pool_height']
+    pool_width = pool_param['pool_width']
+    stride = pool_param['stride']
+
+    H_out = 1 + (H - pool_height) // stride
+    W_out = 1 + (W - pool_width) // stride
+    out = np.zeros((N, C, H_out, W_out))
+
+    for n in range(N):
+        for c in range(C):
+            for i in range(H_out):
+                for j in range(W_out):
+                    window = x[n,c,i*stride:i*stride+pool_height,j*stride:j*stride+pool_width]
+                    out[n,c,i,j] = np.max(window)
 
     ###########################################################################
     #                             END OF YOUR CODE                            #
@@ -693,7 +768,28 @@ def max_pool_backward_naive(dout, cache):
     ###########################################################################
     # TODO: Implement the max-pooling backward pass                           #
     ###########################################################################
+    x,pool_param = cache
 
+    N, C, H, W = x.shape
+    _, _, H_out, W_out = dout.shape
+
+    pool_height = pool_param['pool_height']
+    pool_width = pool_param['pool_width']
+    stride = pool_param['stride']
+
+    dx = np.zeros(x.shape)
+
+    for n in range(N):
+        for c in range(C):
+            for i in range(H_out):
+                for j in range(W_out):
+                    window = x[n, c, i*stride:i*stride+pool_height, j*stride:j*stride+pool_width]
+                    mask = (window == np.max(window))
+
+                    dx[n, 
+                       c, 
+                       i*stride:i*stride+pool_height, 
+                       j*stride:j*stride+pool_width] += dout[n, c, i, j]*mask  #一堆0/1
     ###########################################################################
     #                             END OF YOUR CODE                            #
     ###########################################################################
@@ -730,7 +826,10 @@ def spatial_batchnorm_forward(x, gamma, beta, bn_param):
     # vanilla version of batch normalization you implemented above.           #
     # Your implementation should be very short; ours is less than five lines. #
     ###########################################################################
-
+    N,C,H,W = x.shape
+    x_flat = x.transpose(0,2,3,1).reshape(-1,C)
+    out_flat , cache = batchnorm_forward(x_flat,gamma,beta,bn_param)
+    out = out_flat.reshape(N,H,W,C).transpose(0,3,1,2)
     ###########################################################################
     #                             END OF YOUR CODE                            #
     ###########################################################################
@@ -759,7 +858,10 @@ def spatial_batchnorm_backward(dout, cache):
     # vanilla version of batch normalization you implemented above.           #
     # Your implementation should be very short; ours is less than five lines. #
     ###########################################################################
-
+    N,C,H,W = dout.shape
+    dout_flat = dout.transpose(0,2,3,1).reshape(-1,C)
+    dx_flat,dgamma,dbeta = batchnorm_backward(dout_flat,cache)
+    dx = dx_flat.reshape(N,H,W,C).transpose(0,3,1,2)
     ###########################################################################
     #                             END OF YOUR CODE                            #
     ###########################################################################
@@ -796,7 +898,16 @@ def spatial_groupnorm_forward(x, gamma, beta, G, gn_param):
     # the bulk of the code is similar to both train-time batch normalization  #
     # and layer normalization!                                                #
     ###########################################################################
+    N, C, H, W = x.shape
+    x_group = x.reshape(N, G, C // G, H, W)
+    mean = np.mean(x_group, axis=(2, 3, 4), keepdims=True)
+    var = np.var(x_group, axis=(2, 3, 4), keepdims=True)
+    inv_std = 1.0 / np.sqrt(var + eps)
+    xhat_group = (x_group - mean) * inv_std
+    xhat = xhat_group.reshape(N, C, H, W)
 
+    out = gamma * xhat + beta
+    cache = (G, xhat_group, inv_std, gamma)
     ###########################################################################
     #                             END OF YOUR CODE                            #
     ###########################################################################
@@ -821,7 +932,27 @@ def spatial_groupnorm_backward(dout, cache):
     # TODO: Implement the backward pass for spatial group normalization.      #
     # This will be extremely similar to the layer norm implementation.        #
     ###########################################################################
+    G, xhat_group, inv_std, gamma = cache
+    N, C, H, W = dout.shape
+    xhat = xhat_group.reshape(N, C, H, W)
 
+    dbeta = np.sum(dout, axis=(0, 2, 3), keepdims=True)
+    dgamma = np.sum(dout * xhat, axis=(0, 2, 3), keepdims=True)
+
+    dxhat_group = (dout * gamma).reshape(N, G, C // G, H, W)
+    axes = (2, 3, 4)
+    M = (C // G) * H * W
+    dx_group = (
+        inv_std
+        / M
+        * (
+            M * dxhat_group
+            - np.sum(dxhat_group, axis=axes, keepdims=True)
+            - xhat_group
+            * np.sum(dxhat_group * xhat_group, axis=axes, keepdims=True)
+        )
+    )
+    dx = dx_group.reshape(N, C, H, W)
     ###########################################################################
     #                             END OF YOUR CODE                            #
     ###########################################################################
