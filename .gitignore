@@ -1,0 +1,5 @@
+# Large assignment3 data and model files should be downloaded via the assignment scripts.
+assignment3/cs231n/datasets/
+assignment3/cs231n/exp/
+assignment3/dino.gif
+assignment3/pretrained_model/*.pth
